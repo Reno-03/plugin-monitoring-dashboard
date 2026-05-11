@@ -1,198 +1,276 @@
 import React, { useEffect, useState } from "react";
+import "./App.css";
 
-// const API_BASE_URL = "https://ai-tour-assistant.onrender.com";
 const API_BASE_URL = "http://127.0.0.1:8000";
 
-function App() {
-  const [websites, setWebsites] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [search, setSearch] = useState("");
+// ─── Icons ───────────────────────────────────────────────────────────────────
 
-  // Modal state
-  const [showModal, setShowModal] = useState(false);
-  const [modalLogs, setModalLogs] = useState([]);
-  const [modalWebsite, setModalWebsite] = useState(null);
+const OctocatIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor">
+    <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+  </svg>
+);
 
-  useEffect(() => {
-    async function fetchWebsites() {
-      try {
-        const res = await fetch(`${API_BASE_URL}/websites`);
-        const data = await res.json();
+const GlobeIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">
+    <path d="M8 0a8 8 0 100 16A8 8 0 008 0zM1.92 4.792A6.97 6.97 0 017 2.051v1.2c0 .527-.16 1.042-.46 1.476L4.96 6.9a6.98 6.98 0 00-3.04-2.108zM8 14a6 6 0 110-12A6 6 0 018 14z"/>
+  </svg>
+);
 
-        if (Array.isArray(data)) setWebsites(data);
-        else setWebsites([]);
-        setLoading(false);
-      } catch (err) {
-        console.error("Fetch error:", err);
-        setError(err.message);
-        setLoading(false);
-      }
-    }
+const SearchIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" className="search-icon">
+    <path d="M10.68 11.74a6 6 0 01-7.922-8.982 6 6 0 018.982 7.922l3.04 3.04a.749.749 0 01-.326 1.275.749.749 0 01-.734-.215l-3.04-3.04zM11.5 7a4.499 4.499 0 11-8.997 0A4.499 4.499 0 0111.5 7z"/>
+  </svg>
+);
 
-    fetchWebsites();
-  }, []);
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
-  const handleShowLogs = async (site) => {
+function isOnline(lastSeen) {
+  if (!lastSeen) return false;
+  return Date.now() - new Date(lastSeen).getTime() < 5 * 60 * 1000;
+}
+
+function fmtDate(d) {
+  if (!d) return "—";
+  return new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+// ─── Components ──────────────────────────────────────────────────────────────
+
+function StatusSelect({ site, onChange }) {
+  const cls =
+    site.license_status === "active"    ? "status-active" :
+    site.license_status === "suspended" ? "status-suspended" :
+                                          "status-inactive";
+  return (
+    <select value={site.license_status || "inactive"} onChange={onChange} className={`status-select ${cls}`}>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+      <option value="suspended">Suspended</option>
+    </select>
+  );
+}
+
+function SiteCard({ site, onUpdateStatus, onShowLogs }) {
+  const handleStatusChange = async (e) => {
+    const newStatus = e.target.value;
     try {
-      const res = await fetch(`${API_BASE_URL}/websites/${site.id}/logs`);
-      const logs = await res.json();
-      setModalLogs(logs);
-      setModalWebsite(site);
-      setShowModal(true);
+      const res = await fetch(`${API_BASE_URL}/licenses/${site.id}/status`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const data = await res.json();
+      onUpdateStatus(site.id, data.status);
     } catch (err) {
-      console.error("Failed to fetch logs", err);
+      console.error("Failed to update license:", err);
     }
   };
 
-  if (loading) return <p className="p-6 text-gray-500">Loading websites...</p>;
-  if (error)
-    return <p className="p-6 text-red-500">Error fetching data: {error}</p>;
-
-  const filteredWebsites = websites.filter(
-    (site) =>
-      site.domain.toLowerCase().includes(search.toLowerCase()) ||
-      (site.owner_email && site.owner_email.toLowerCase().includes(search.toLowerCase()))
-  );
-
   return (
-    <div className="container mx-auto p-6">
-      <h1 className="text-4xl font-bold mb-6 text-center text-gray-800">
-        Plugin Admin Dashboard
-      </h1>
-
-      <div className="mb-6 flex justify-center">
-        <input
-          type="text"
-          placeholder="Search by domain or email..."
-          className="border p-2 rounded-lg w-full max-w-md focus:outline-none focus:ring-2 focus:ring-blue-400"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredWebsites.map((site) => (
-          <div
-            key={site.id}
-            className="bg-white shadow-md rounded-xl p-5 hover:shadow-xl transition-shadow duration-200"
-          >
-            <div className="flex justify-between items-center mb-2 space-x-2">
-              <h2 className="flex-1 truncate font-semibold">{site.domain}</h2>
-              <select
-                value={site.license_status || "inactive"}
-                onChange={async (e) => {
-                  const newStatus = e.target.value;
-
-                  try {
-                    const res = await fetch(
-                      `${API_BASE_URL}/licenses/${site.id}/status`,
-                      {
-                        method: "PUT",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ status: newStatus }),
-                      }
-                    );
-                    const data = await res.json();
-
-                    setWebsites((prev) =>
-                      prev.map((w) =>
-                        w.id === site.id ? { ...w, license_status: data.status } : w
-                      )
-                    );
-                  } catch (err) {
-                    console.error("Failed to update license:", err);
-                  }
-                }}
-                className={`px-3 py-1 text-sm rounded-full font-semibold min-w-22.5 text-center ${
-                  site.license_status === "active"
-                    ? "bg-green-100 text-green-800"
-                    : site.license_status === "suspended"
-                    ? "bg-yellow-100 text-yellow-800"
-                    : "bg-red-100 text-red-800"
-                }`}
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="suspended">Suspended</option>
-              </select>
-            </div>
-
-            <div className="text-gray-600 text-sm mb-2">
-              <p><strong>ID:</strong> {site.id}</p>
-              <p><strong>Owner:</strong> {site.owner_email || "-"}</p>
-              <p><strong>Plugin Version:</strong> {site.plugin_version || "-"}</p>
-            </div>
-
-            <div className="text-gray-700 text-sm break-all mb-2">
-              <p><strong>API Key:</strong> {site.api_key || "-"}</p>
-              <p><strong>License Key:</strong> {site.license_key || "-"}</p>
-              <p><strong>WordPress Version:</strong> {site.wordpress_version || "-"}</p>
-              <p><strong>PHP Version:</strong> {site.php_version || "-"}</p>
-              <p><strong>Active Plugins Count:</strong> {site.active_plugins_count || "-"}</p>
-              <p><strong>Active Theme:</strong> {site.active_theme || "-"}</p>
-              <p><strong>Theme Version:</strong> {site.theme_version || "-"}</p>
-              <p><strong>Server Software:</strong> {site.server_software || "-"}</p>
-            </div>
-
-            <div className="text-gray-500 text-xs mt-2">
-              <p>
-                <strong>Created:</strong>{" "}
-                {site.created_at ? new Date(site.created_at).toLocaleString() : "-"}
-              </p>
-              <p>
-                <strong>Last Seen:</strong>{" "}
-                {site.last_seen ? new Date(site.last_seen).toLocaleString() : "-"}
-              </p>
-            </div>
-
-            {/* Show Logs Button */}
-            <button
-              onClick={() => handleShowLogs(site)}
-              className="mt-2 px-3 py-1 text-sm bg-blue-100 text-blue-800 rounded hover:bg-blue-200"
-            >
-              Show Logs
-            </button>
-          </div>
-        ))}
-      </div>
-
-      {filteredWebsites.length === 0 && (
-        <p className="text-center mt-6 text-gray-500">
-          No websites found matching your search.
-        </p>
-      )}
-
-      {/* Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/60 flex justify-center items-center z-50">
-          <div className="bg-white rounded-lg p-6 w-11/12 max-w-2xl relative">
-            <h2 className="text-xl font-bold mb-4">Logs for {modalWebsite.domain}</h2>
-
-            <div className="max-h-96 overflow-y-auto">
-              {modalLogs.length > 0 ? (
-                modalLogs.map((log, idx) => (
-                  <div key={idx} className="border-b py-2">
-                    <p><strong>{log.event_type}</strong>: {log.message}</p>
-                    <p className="text-xs text-gray-500">{new Date(log.created_at).toLocaleString()}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-gray-500">No logs found.</p>
-              )}
-            </div>
-
-            <button
-              onClick={() => setShowModal(false)}
-              className="absolute top-3 right-3 px-2 py-1 bg-red-200 text-red-800 rounded hover:bg-red-300"
-            >
-              Close
-            </button>
-          </div>
+    <div className="card">
+      <div className="card-header">
+        <div className="card-domain-wrap">
+          <span className="card-domain" title={site.domain}>{site.domain}</span>
         </div>
-      )}
+        <StatusSelect site={site} onChange={handleStatusChange} />
+      </div>
+
+      <div className="meta">
+        <div className="meta-item">
+          <span className="meta-label">Owner</span>
+          <span className="meta-value highlight">{site.owner_email || "—"}</span>
+        </div>
+        <div className="meta-item">
+          <span className="meta-label">ID</span>
+          <span className="meta-value">{site.id}</span>
+        </div>
+        <div className="meta-item">
+          <span className="meta-label">Plugin ver</span>
+          <span className="meta-value">{site.plugin_version || "—"}</span>
+        </div>
+        <div className="meta-item">
+          <span className="meta-label">WP ver</span>
+          <span className="meta-value">{site.wordpress_version || "—"}</span>
+        </div>
+        <div className="meta-item">
+          <span className="meta-label">PHP</span>
+          <span className="meta-value">{site.php_version || "—"}</span>
+        </div>
+        <div className="meta-item">
+          <span className="meta-label">Plugins</span>
+          <span className="meta-value">{site.active_plugins_count ?? "—"}</span>
+        </div>
+        <div className="meta-item">
+          <span className="meta-label">Theme</span>
+          <span className="meta-value">{site.active_theme || "—"}</span>
+        </div>
+        <div className="meta-item">
+          <span className="meta-label">Server</span>
+          <span className="meta-value">{site.server_software || "—"}</span>
+        </div>
+      </div>
+
+      <div className="divider" />
+
+      <div className="key-row">
+        <div className="key-item">
+          <span className="key-label">API Key</span>
+          <span className={`key-value ${!site.api_key ? "empty" : ""}`}>{site.api_key || "not set"}</span>
+        </div>
+        <div className="key-item">
+          <span className="key-label">License</span>
+          <span className={`key-value ${!site.license_key ? "empty" : ""}`}>{site.license_key || "not set"}</span>
+        </div>
+      </div>
+
+      <div className="divider" />
+
+      <div className="timestamps">
+        <div className="ts-item">
+          <span className="ts-dot" />
+          <span>Created {fmtDate(site.created_at)}</span>
+        </div>
+        <div className="ts-item">
+          <span className={`ts-dot ${isOnline(site.last_seen) ? "online" : ""}`} />
+          <span>{isOnline(site.last_seen) ? "Online" : `Seen ${fmtDate(site.last_seen)}`}</span>
+        </div>
+      </div>
+
+      <div className="card-footer">
+        <button className="btn btn-ghost" onClick={() => onShowLogs(site)}>
+           View Logs
+        </button>
+      </div>
     </div>
   );
 }
 
-export default App;
+function LogsModal({ site, logs, onClose }) {
+  return (
+    <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal">
+        <div className="modal-header">
+          <div>
+            <div className="modal-title">Activity Logs</div>
+            <div className="modal-subtitle">{site.domain}</div>
+          </div>
+          <button className="modal-close" onClick={onClose}>✕ Close</button>
+        </div>
+        <div className="modal-body">
+          {logs.length > 0 ? (
+            logs.map((log, idx) => (
+              <div key={idx} className="log-item">
+                <span className="log-event">{log.event_type}</span>
+                <span className="log-message">{log.message}</span>
+                <span className="log-time">{fmtDate(log.created_at)}</span>
+              </div>
+            ))
+          ) : (
+            <div className="modal-empty">No log entries found for this site.</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── App ─────────────────────────────────────────────────────────────────────
+
+export default function App() {
+  const [websites, setWebsites] = useState([]);
+  const [loading, setLoading]   = useState(true);
+  const [error, setError]       = useState(null);
+  const [search, setSearch]     = useState("");
+  const [modal, setModal]       = useState(null);
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/websites`)
+      .then((r) => r.json())
+      .then((data) => { setWebsites(Array.isArray(data) ? data : []); setLoading(false); })
+      .catch((err) => { setError(err.message); setLoading(false); });
+  }, []);
+
+  const handleShowLogs = async (site) => {
+    try {
+      const res  = await fetch(`${API_BASE_URL}/websites/${site.id}/logs`);
+      const logs = await res.json();
+      setModal({ site, logs });
+    } catch (err) {
+      console.error("Failed to fetch logs:", err);
+    }
+  };
+
+  const handleUpdateStatus = (id, status) =>
+    setWebsites((prev) => prev.map((w) => w.id === id ? { ...w, license_status: status } : w));
+
+  const filtered = websites.filter((s) =>
+    s.domain.toLowerCase().includes(search.toLowerCase()) ||
+    (s.owner_email && s.owner_email.toLowerCase().includes(search.toLowerCase()))
+  );
+
+  if (loading) return (
+    <div className="app-root">
+      <div className="state-screen"><div className="spinner" /><span>Fetching sites…</span></div>
+    </div>
+  );
+
+  if (error) return (
+    <div className="app-root">
+      <div className="state-screen"><span className="err-icon">⚠</span><span>Error: {error}</span></div>
+    </div>
+  );
+
+  return (
+    <div className="app-root">
+      <header className="header">
+        <div className="header-logo">plugin-admin</div>
+        <span className="header-divider">/</span>
+        <span className="header-title">Dashboard</span>
+        <div className="header-spacer" />
+        <span className="header-badge">{websites.length} sites</span>
+      </header>
+
+      <main className="main">
+        <div className="hero">
+  <h1 className="hero-title">Plugin Admin</h1>
+  <p className="hero-desc">Monitor and manage your WordPress plugin licenses across all registered sites.</p>
+</div>
+        <div className="toolbar">
+          <div className="search-wrap">
+            <SearchIcon />
+            <input
+              className="search-input"
+              type="text"
+              placeholder="Filter by domain or email…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <span className="count-badge">{filtered.length} of {websites.length} sites</span>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="empty">
+            <div className="empty-icon">🔍</div>
+            <h3>No results</h3>
+            <p>No sites match &ldquo;{search}&rdquo;</p>
+          </div>
+        ) : (
+          <div className="grid">
+            {filtered.map((site) => (
+              <SiteCard
+                key={site.id}
+                site={site}
+                onUpdateStatus={handleUpdateStatus}
+                onShowLogs={handleShowLogs}
+              />
+            ))}
+          </div>
+        )}
+      </main>
+
+      {modal && <LogsModal site={modal.site} logs={modal.logs} onClose={() => setModal(null)} />}
+    </div>
+  );
+}
