@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name: Kapwa Marketing Test Plugin
+ * Plugin Name: Test Dashboard Plugin
  * Description: Simulate client activation, register website to backend, and schedule heartbeat/license check.
  * Version: 1.0
- * Author: Your Company
+ * Author: Reno-03
  */
 
 if (!defined('ABSPATH')) {
@@ -202,7 +202,7 @@ function kapwa_license_admin_notice() {
 
     if ($status && $status !== 'active') {
         echo '<div class="notice notice-warning"><p>';
-        echo 'Your Kapwa Marketing plugin license is not active. Please check your backend license.';
+        echo 'Your plugin license is not active. Please check your backend license.';
         echo '</p></div>';
     }
 }
